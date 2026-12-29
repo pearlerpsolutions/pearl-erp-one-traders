@@ -57,6 +57,18 @@ def tap(want, kind=None, low=0.86, pick=0, tries=14):
     shot('failed'); print([e[0] for e in screen() if e[0]][:80]); raise SystemExit('Could not touch: ' + want)
 
 
+def reach(want, tries=16):
+    """Scrolls down until the words are on the screen."""
+    for i in range(tries):
+        if look(want): return
+        sh('input swipe %d %d %d %d 350' % (W // 2, int(H * .68), W // 2, int(H * .40))); time.sleep(.8)
+    shot('failed'); print([e[0] for e in screen() if e[0]][:80]); raise SystemExit('Did not find on the page: ' + want)
+
+
+def hide_keyboard():
+    if 'mInputShown=true' in sh('dumpsys input_method | grep mInputShown', ok=False): sh('input keyevent 4'); time.sleep(1)
+
+
 def launch(): sh('am start -W -n %s/.MainActivity' % PKG); time.sleep(3)
 def step(t): print('ok  ' + t, flush=True)
 
@@ -71,19 +83,19 @@ perms = re.search(r'requested permissions:(.*?)(?:install permissions|User 0)', 
 assert not perms or 'android.permission' not in perms[1], perms[1]; step('asks for no permission')
 wait('Set up your books'); shot('first-start'); tap('Look around with sample data', low=.95); wait('Bills receivable'); shot('dashboard'); step('opens with sample data')
 # a bill, then print
-tap('^Finance$', low=1.0); tap('^Sale$'); wait('Payment|entries|days late|Paid'); shot('sales'); tap('INV/|^Asha|^Metro|^Naini|^Bright|^Hill|^Ganga|^Tarai|^Rohil'); wait('Alter sale'); shot('bill-entry'); tap('^Print$'); wait('Tax Invoice'); shot('bill'); tap('Print or save PDF'); time.sleep(6); shot('print')
+tap('^Finance$', low=1.0); tap('^Sale$'); wait('INV/'); shot('sales'); tap('INV/|^Asha|^Metro|^Naini|^Bright|^Hill|^Ganga|^Tarai|^Rohil'); wait('Alter sale'); shot('bill-entry'); tap('^Print$'); wait('Tax Invoice'); shot('bill'); tap('Print or save PDF'); time.sleep(6); shot('print')
 assert 'printspooler' in sh('dumpsys window | grep -iE "mCurrentFocus|mFocusedApp"'), 'print screen did not open'; step('opens the phone\'s print and PDF screen')
 for _ in range(3):
     if 'printspooler' in sh('dumpsys window | grep -iE "mCurrentFocus|mFocusedApp"'): sh('input keyevent 4'); time.sleep(1.5)
 # own books, typed by touch
 wait('Start my own books'); tap('Start my own books'); tap('Clear and start'); wait('Set up your books')
-b = wait('', kind='EditText')[0]; sh('input tap %d %d' % (b[2], b[3])); time.sleep(1); sh('input text Phone%sTest'); time.sleep(1); shot('typing'); sh('input keyevent 111'); time.sleep(1)
-tap('Choose state', kind='Spinner', low=.95); time.sleep(1); shot('states'); tap('Punjab', low=.97); tap('Start my books', low=.97); wait('Phone Test'); wait('Set up in this order'); shot('own-books'); step('sets up a company by touch')
+b = wait('', kind='EditText')[0]; sh('input tap %d %d' % (b[2], b[3])); time.sleep(1); sh('input text Phone%sTest'); time.sleep(1); shot('typing'); hide_keyboard()
+tap('Choose state', low=.95); time.sleep(1); shot('states'); tap('Punjab', low=.97); tap('Start my books', low=.97); wait('Phone Test'); wait('Set up in this order'); shot('own-books'); step('sets up a company by touch')
 sh('input keyevent 3'); time.sleep(5); ls = sh('ls "/sdcard/Download/Pearl ERP One/"', ok=False); print(ls.strip()); assert re.search(r'Auto Phone Test .*\.json', ls), 'no daily copy'; step('leaving the app keeps a copy for the day in Downloads')
 sh('am force-stop ' + PKG); launch(); wait('Phone Test'); step('everything is still there after the app is closed')
 # a second copy on the same day must replace the first
 sh('input keyevent 3'); time.sleep(5); ls = sh('ls "/sdcard/Download/Pearl ERP One/"'); assert ls.count('Auto Phone Test') == 1, ls; step('one copy a day, not many'); launch()
-tap('Create backup'); wait('^(SAVE|Save)$'); shot('save'); tap('^(SAVE|Save)$', low=1.0); wait('Backup saved', 15); shot('saved'); ls = sh('ls /sdcard/Download/ /sdcard/Documents/ /sdcard/', ok=False); assert re.search(r'Pearl ERP One Phone Test .*\.json', ls), ls; step('Create backup saves where you choose')
-tap('^Restore$'); time.sleep(4); shot('pick'); tap(r'Pearl ERP One Phone Test', low=1.0); wait('Restore Phone Test'); shot('restore'); tap('^Restore$', kind='Button', pick=-1, low=1.0); wait('Restored Phone Test', 15); step('restores the backup')
+tap('Create backup'); wait('^(SAVE|Save)$'); shot('save'); tap('^(SAVE|Save)$', low=1.0); wait('Phone Test'); reach('Last backup today'); shot('saved'); ls = sh('ls /sdcard/Download/ /sdcard/Documents/ /sdcard/', ok=False); assert re.search(r'Pearl ERP One Phone Test .*\.json', ls), ls; step('Create backup saves where you choose')
+tap('^Restore$'); time.sleep(4); shot('pick'); tap(r'Pearl ERP One Phone Test', low=1.0); wait('Restore Phone Test'); shot('restore'); tap('^Restore$', pick=-1, low=1.0); time.sleep(3); assert not look('Restore Phone Test'), 'the question is still open'; reach('No backup taken yet'); shot('restored'); step('restores the backup')
 tap('^Finance$', low=1.0); wait('Create and alter'); sh('input keyevent 4'); wait('^Dashboard$'); sh('input keyevent 4'); time.sleep(2); assert PKG not in sh('dumpsys window | grep mCurrentFocus'), 'still open'; step('the back button goes back, then leaves')
 crash = sh('logcat -d | grep -A12 "FATAL EXCEPTION" | grep %s' % PKG, ok=False); assert not crash.strip(), crash; step('no crash')
