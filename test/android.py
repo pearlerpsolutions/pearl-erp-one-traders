@@ -81,14 +81,14 @@ if OLD:
     wait('One update is needed'); shot('too-old'); step('an old phone gets a clear message instead of a blank page'); sys.exit()
 perms = re.search(r'requested permissions:(.*?)(?:install permissions|User 0)', sh('dumpsys package ' + PKG), re.S)
 assert not perms or 'android.permission' not in perms[1], perms[1]; step('asks for no permission')
-wait('Set up your books'); shot('first-start'); tap('Look around with sample data', low=.95); wait('Bills receivable'); shot('dashboard'); step('opens with sample data')
+wait('Set up your books'); shot('first-start'); tap('Look around with sample data', low=.97); wait('Bills receivable'); shot('dashboard'); step('opens with sample data')
 # a bill, then print
 tap('^Finance$', low=1.0); tap('^Sale$'); wait('INV/'); shot('sales'); tap('INV/|^Asha|^Metro|^Naini|^Bright|^Hill|^Ganga|^Tarai|^Rohil'); wait('Alter sale'); shot('bill-entry'); tap('^Print$'); wait('Tax Invoice'); shot('bill'); tap('Print or save PDF'); time.sleep(6); shot('print')
 assert 'printspooler' in sh('dumpsys window | grep -iE "mCurrentFocus|mFocusedApp"'), 'print screen did not open'; step('opens the phone\'s print and PDF screen')
 for _ in range(3):
     if 'printspooler' in sh('dumpsys window | grep -iE "mCurrentFocus|mFocusedApp"'): sh('input keyevent 4'); time.sleep(1.5)
 # own books, typed by touch
-wait('Start my own books'); tap('Start my own books'); tap('Clear and start'); wait('Set up your books')
+wait('Start my own books'); tap('Start my own books'); tap('Clear and start', low=1.0); wait('Set up your books')
 b = wait('', kind='EditText')[0]; sh('input tap %d %d' % (b[2], b[3])); time.sleep(1); sh('input text Phone%sTest'); time.sleep(1); shot('typing'); hide_keyboard()
 tap('Choose state', low=.95); time.sleep(1); shot('states'); tap('Punjab', low=.97); tap('Start my books', low=.97); wait('Phone Test'); wait('Set up in this order'); shot('own-books'); step('sets up a company by touch')
 sh('input keyevent 3'); time.sleep(5); ls = sh('ls "/sdcard/Download/Pearl ERP One/"', ok=False); print(ls.strip()); assert re.search(r'Auto Phone Test .*\.json', ls), 'no daily copy'; step('leaving the app keeps a copy for the day in Downloads')
