@@ -1,0 +1,10 @@
+node_modules/
+desktop/stage/
+desktop/dist/
+android/build/
+release/
+*.p12
+*.jks
+*.keystore
+shots/
+__pycache__/

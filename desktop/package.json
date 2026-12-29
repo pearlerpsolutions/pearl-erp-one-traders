@@ -1,0 +1,11 @@
+{
+  "name": "pearl-erp-one-traders",
+  "productName": "Pearl ERP One Traders",
+  "version": "1.0.0",
+  "description": "Offline billing, stock, dues and staff for traders",
+  "main": "main.js",
+  "author": "Pearl ERP Solutions",
+  "license": "GPL-3.0-or-later",
+  "scripts": { "start": "electron .", "build": "bash build.sh" },
+  "devDependencies": { "@electron/packager": "20.3.1", "electron": "45.8.2" }
+}

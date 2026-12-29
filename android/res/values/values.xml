@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Pearl ERP One Traders</string>
+  <color name="navy">#16202e</color>
+  <color name="nacre">#f3f1f5</color>
+  <color name="icon">#0e8577</color>
+  <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:statusBarColor">@color/navy</item>
+    <item name="android:navigationBarColor">@color/navy</item>
+    <item name="android:windowBackground">@color/nacre</item>
+    <item name="android:colorAccent">#2c5cf0</item>
+  </style>
+</resources>

@@ -1,0 +1,89 @@
+"""Installs the APK on a running emulator or phone and works the app by touch.
+Run: python3 test/android.py path/to/app.apk [too-old]
+SPDX-License-Identifier: GPL-3.0-or-later
+"""
+import html, os, re, subprocess, sys, time
+APK, OLD = sys.argv[1], len(sys.argv) > 2 and sys.argv[2] == 'too-old'
+PKG = 'in.pearlerp.traders'
+os.makedirs('shots', exist_ok=True)
+n = 0
+
+
+def adb(*a, ok=True):
+    r = subprocess.run(['adb', *a], capture_output=True, text=True, timeout=120)
+    if ok and r.returncode: raise SystemExit('adb %s: %s' % (a, r.stderr or r.stdout))
+    return r.stdout
+
+
+def sh(c, ok=True): return adb('shell', c, ok=ok)
+
+
+def shot(name):
+    global n; n += 1
+    with open('shots/%02d-%s.png' % (n, name), 'wb') as f: f.write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout)
+
+
+W, H = map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])
+
+
+def screen():
+    """Everything on the screen as (text, class, x, y, w, h)."""
+    sh('rm -f /sdcard/ui.xml', ok=False); sh('uiautomator dump /sdcard/ui.xml', ok=False); x = sh('cat /sdcard/ui.xml', ok=False); out = []
+    for m in re.finditer(r'<node [^>]*>', x):
+        g = lambda k: html.unescape((re.search(r' %s="([^"]*)"' % k, m[0]) or [0, ''])[1])
+        b = list(map(int, re.findall(r'\d+', g('bounds')))) or [0] * 4
+        out.append((g('text') or g('content-desc'), g('class').split('.')[-1], (b[0] + b[2]) // 2, (b[1] + b[3]) // 2, b[2] - b[0], b[3] - b[1], g('resource-id')))
+    return out
+
+
+def look(want, kind=None): return [e for e in screen() if (re.search(want, e[0] or '') and (not kind or e[1] == kind)) and e[4] > 0 and e[5] > 0]
+
+
+def wait(want, secs=40, kind=None):
+    end = time.time() + secs
+    while time.time() < end:
+        r = look(want, kind)
+        if r: return r
+        time.sleep(1)
+    shot('failed'); print([e[0] for e in screen() if e[0]][:60]); print(sh('logcat -d -t 200 | grep -iE "chromium|pearl|AndroidRuntime"', ok=False)[-4000:]); raise SystemExit('Did not see: ' + want)
+
+
+def tap(want, kind=None, low=0.86, pick=0, tries=14):
+    """Scrolls down until it is clear of the bars, then touches it."""
+    for i in range(tries):
+        r = [e for e in look(want, kind) if H * 0.09 < e[3] < H * low]
+        if r and (pick < 0 or len(r) > pick): sh('input tap %d %d' % (r[pick][2], r[pick][3])); time.sleep(1.2); return
+        sh('input swipe %d %d %d %d 350' % (W // 2, int(H * .68), W // 2, int(H * .40))); time.sleep(.8)
+    shot('failed'); print([e[0] for e in screen() if e[0]][:80]); raise SystemExit('Could not touch: ' + want)
+
+
+def launch(): sh('am start -W -n %s/.MainActivity' % PKG); time.sleep(3)
+def step(t): print('ok  ' + t, flush=True)
+
+
+sh('settings put secure show_ime_with_hard_keyboard 0', ok=False)
+for w in ('window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'): sh('settings put global %s 0' % w, ok=False)
+print('Android', sh('getprop ro.build.version.release').strip(), 'WebView', (re.search(r'versionName=(\S+)', sh('dumpsys package com.google.android.webview', ok=False)) or [0, '?'])[1])
+adb('install', '-r', APK); launch()
+if OLD:
+    wait('One update is needed'); shot('too-old'); step('an old phone gets a clear message instead of a blank page'); sys.exit()
+perms = re.search(r'requested permissions:(.*?)(?:install permissions|User 0)', sh('dumpsys package ' + PKG), re.S)
+assert not perms or 'android.permission' not in perms[1], perms[1]; step('asks for no permission')
+wait('Set up your books'); shot('first-start'); tap('Look around with sample data', low=.95); wait('Bills receivable'); shot('dashboard'); step('opens with sample data')
+# a bill, then print
+tap('^Finance$', low=1.0); tap('^Sale$'); wait('Payment|entries|days late|Paid'); shot('sales'); tap('INV/|^Asha|^Metro|^Naini|^Bright|^Hill|^Ganga|^Tarai|^Rohil'); wait('Alter sale'); shot('bill-entry'); tap('^Print$'); wait('Tax Invoice'); shot('bill'); tap('Print or save PDF'); time.sleep(6); shot('print')
+assert 'printspooler' in sh('dumpsys window | grep -iE "mCurrentFocus|mFocusedApp"'), 'print screen did not open'; step('opens the phone\'s print and PDF screen')
+for _ in range(3):
+    if 'printspooler' in sh('dumpsys window | grep -iE "mCurrentFocus|mFocusedApp"'): sh('input keyevent 4'); time.sleep(1.5)
+# own books, typed by touch
+wait('Start my own books'); tap('Start my own books'); tap('Clear and start'); wait('Set up your books')
+b = wait('', kind='EditText')[0]; sh('input tap %d %d' % (b[2], b[3])); time.sleep(1); sh('input text Phone%sTest'); time.sleep(1); shot('typing'); sh('input keyevent 111'); time.sleep(1)
+tap('Choose state', kind='Spinner', low=.95); time.sleep(1); shot('states'); tap('Punjab', low=.97); tap('Start my books', low=.97); wait('Phone Test'); wait('Set up in this order'); shot('own-books'); step('sets up a company by touch')
+sh('input keyevent 3'); time.sleep(5); ls = sh('ls "/sdcard/Download/Pearl ERP One/"', ok=False); print(ls.strip()); assert re.search(r'Auto Phone Test .*\.json', ls), 'no daily copy'; step('leaving the app keeps a copy for the day in Downloads')
+sh('am force-stop ' + PKG); launch(); wait('Phone Test'); step('everything is still there after the app is closed')
+# a second copy on the same day must replace the first
+sh('input keyevent 3'); time.sleep(5); ls = sh('ls "/sdcard/Download/Pearl ERP One/"'); assert ls.count('Auto Phone Test') == 1, ls; step('one copy a day, not many'); launch()
+tap('Create backup'); wait('^(SAVE|Save)$'); shot('save'); tap('^(SAVE|Save)$', low=1.0); wait('Backup saved', 15); shot('saved'); ls = sh('ls /sdcard/Download/ /sdcard/Documents/ /sdcard/', ok=False); assert re.search(r'Pearl ERP One Phone Test .*\.json', ls), ls; step('Create backup saves where you choose')
+tap('^Restore$'); time.sleep(4); shot('pick'); tap(r'Pearl ERP One Phone Test', low=1.0); wait('Restore Phone Test'); shot('restore'); tap('^Restore$', kind='Button', pick=-1, low=1.0); wait('Restored Phone Test', 15); step('restores the backup')
+tap('^Finance$', low=1.0); wait('Create and alter'); sh('input keyevent 4'); wait('^Dashboard$'); sh('input keyevent 4'); time.sleep(2); assert PKG not in sh('dumpsys window | grep mCurrentFocus'), 'still open'; step('the back button goes back, then leaves')
+crash = sh('logcat -d | grep -A12 "FATAL EXCEPTION" | grep %s' % PKG, ok=False); assert not crash.strip(), crash; step('no crash')
