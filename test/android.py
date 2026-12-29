@@ -65,10 +65,6 @@ def reach(want, tries=16):
     shot('failed'); print([e[0] for e in screen() if e[0]][:80]); raise SystemExit('Did not find on the page: ' + want)
 
 
-def hide_keyboard():
-    if 'mInputShown=true' in sh('dumpsys input_method | grep mInputShown', ok=False): sh('input keyevent 4'); time.sleep(1)
-
-
 def launch(): sh('am start -W -n %s/.MainActivity' % PKG); time.sleep(3)
 def step(t): print('ok  ' + t, flush=True)
 
@@ -89,8 +85,8 @@ for _ in range(3):
     if 'printspooler' in sh('dumpsys window | grep -iE "mCurrentFocus|mFocusedApp"'): sh('input keyevent 4'); time.sleep(1.5)
 # own books, typed by touch
 wait('Start my own books'); tap('Start my own books'); tap('Clear and start', low=1.0); wait('Set up your books')
-b = wait('', kind='EditText')[0]; sh('input tap %d %d' % (b[2], b[3])); time.sleep(1); sh('input text Phone%sTest'); time.sleep(1); shot('typing'); hide_keyboard()
-tap('Choose state', low=.95); time.sleep(1); shot('states'); tap('Punjab', low=.97); tap('Start my books', low=.97); wait('Phone Test'); wait('Set up in this order'); shot('own-books'); step('sets up a company by touch')
+b = wait('', kind='EditText')[0]; sh('input tap %d %d' % (b[2], b[3])); time.sleep(1); sh('input text Phone%sTest'); time.sleep(1); shot('typing'); time.sleep(1)
+tap('Choose state', low=.88); time.sleep(1); shot('states'); tap('Punjab', low=.97); tap('Start my books', low=.88); wait('Phone Test'); wait('Set up in this order'); shot('own-books'); step('sets up a company by touch')
 sh('input keyevent 3'); time.sleep(5); ls = sh('ls "/sdcard/Download/Pearl ERP One/"', ok=False); print(ls.strip()); assert re.search(r'Auto Phone Test .*\.json', ls), 'no daily copy'; step('leaving the app keeps a copy for the day in Downloads')
 sh('am force-stop ' + PKG); launch(); wait('Phone Test'); step('everything is still there after the app is closed')
 # a second copy on the same day must replace the first
