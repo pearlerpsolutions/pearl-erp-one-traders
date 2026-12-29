@@ -1,0 +1,106 @@
+name: Build and test
+on:
+  push: {branches: [main]}
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: node --test test/core.test.js
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis
+      - run: bash desktop/build.sh
+      - uses: actions/upload-artifact@v4
+        with: {name: windows, path: release/*.exe, compression-level: 0, if-no-files-found: error}
+  windows-test:
+    needs: windows-build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/download-artifact@v4
+        with: {name: windows, path: got}
+      - run: npm install --no-save --no-audit --no-fund playwright-core
+      - run: node test/windows.mjs got/*.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: shots-windows, path: shots, if-no-files-found: ignore, retention-days: 7}
+  android-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq aapt apksigner zipalign dalvik-exchange libandroid-23-java zip
+      - run: bash android/build.sh
+      - name: The signed app must hold exactly this source
+        run: |
+          V=$(node -p "require('./desktop/package.json').version"); S="android/signed/Pearl-ERP-One-Traders-$V.apk"
+          mkdir -p a b && unzip -q "$S" -d a && unzip -q "release/Pearl-ERP-One-Traders-$V.apk" -d b
+          diff -r a/assets/www app && diff -r a/res b/res && cmp a/AndroidManifest.xml b/AndroidManifest.xml
+          apksigner verify --print-certs "$S" | grep 'CN=Pearl ERP Solutions'
+          mkdir out && cp "$S" out/
+      - uses: actions/upload-artifact@v4
+        with: {name: android, path: out/*.apk, if-no-files-found: error}
+  android-test:
+    needs: android-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 34, mode: ''}
+          - {api: 29, mode: too-old}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: android, path: got}
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 test/android.py got/*.apk ${{ matrix.mode }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'shots-android-${{ matrix.api }}', path: shots, if-no-files-found: ignore, retention-days: 7}
+  pictures:
+    needs: [windows-test, android-test]
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: shots-*, path: pics}
+      - run: |
+          git checkout -q --orphan test-pictures && git rm -rfq --cached . && git add -f pics
+          git -c user.name="Pearl ERP Solutions" -c user.email="actions@users.noreply.github.com" commit -qm "Pictures from the last test" && git push -qf origin test-pictures
+  release:
+    needs: [windows-test, android-test]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    env: {GH_TOKEN: '${{ github.token }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: '{windows,android}', path: got, merge-multiple: true}
+      - run: |
+          V=$(node -p "require('./desktop/package.json').version")
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V is already out"; exit 0; fi
+          cd got && mv *.exe Pearl-ERP-One-Traders-Setup.exe && mv *.apk Pearl-ERP-One-Traders.apk && sha256sum * > SHA256.txt && cat SHA256.txt
+          printf '%s\n' "Billing, stock, dues and staff for traders. Works offline on Windows 10 and 11 and on Android 7 and later." "" "- **Windows:** Pearl-ERP-One-Traders-Setup.exe" "- **Android:** Pearl-ERP-One-Traders.apk" "" "Tested on Windows and on Android before release." > ../notes.md
+          gh release create "v$V" * --title "Pearl ERP One Traders $V" --notes-file ../notes.md --target "$GITHUB_SHA"
