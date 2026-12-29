@@ -1,0 +1,11 @@
+name: Unpack the source
+on: {push: {branches: [main], paths: ['.github/workflows/import.yml']}}
+permissions: {contents: write}
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          unzip -q -o source.zip && git rm -q --cached source.zip && mv source.zip /tmp/ && chmod +x desktop/build.sh android/build.sh && git add -A
+          git -c user.name="Pearl ERP Solutions" -c user.email="actions@users.noreply.github.com" commit -qm "Pearl ERP One, Traders Edition 1.0.0" && git push -q origin HEAD:main
