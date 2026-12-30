@@ -1,0 +1,2 @@
+Android 10 WebView 74.0.3729.185
+ok  an old phone gets a clear message instead of a blank page

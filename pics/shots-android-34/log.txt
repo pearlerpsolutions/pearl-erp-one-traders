@@ -1,0 +1,15 @@
+Android 14 WebView 113.0.5672.136
+ok  asks for no permission
+ok  opens with sample data
+ok  opens the phone's print and PDF screen
+  View 'State*' at 301,1650 size 451x116
+  TextView 'State' at 124,1558 size 97x52
+ok  sets up a company by touch
+Auto Phone Test 2026-12-30.json
+ok  leaving the app keeps a copy for the day in Downloads
+ok  everything is still there after the app is closed
+ok  one copy a day, not many
+ok  Create backup saves where you choose
+ok  restores the backup
+ok  the back button goes back, then leaves
+ok  no crash
