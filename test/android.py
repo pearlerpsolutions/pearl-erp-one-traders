@@ -78,6 +78,20 @@ def reach(want, tries=16):
     fail('Did not find on the page: ' + want)
 
 
+def open_list(label, first):
+    """Opens a drop-down list. WebView versions name these boxes differently, so it tries the box, the place under its label, then the keyboard."""
+    dp = W / 412.0; r = sorted(look('^' + label), key=lambda e: -e[5])
+    for e in r[:3]: log('  %s %r at %d,%d size %dx%d' % (e[1], e[0], e[2], e[3], e[4], e[5]))
+    spots = [(e[2], e[3]) for e in r if e[5] >= 34 * dp] + [(e[2], e[3] + int(36 * dp)) for e in r if e[5] < 34 * dp]
+    for x, y in spots:
+        sh('input tap %d %d' % (x, y)); time.sleep(2)
+        if look(first): return
+        log('  no list after touching %d,%d' % (x, y))
+    for key in (61, 61, 66):
+        sh('input keyevent %d' % key); time.sleep(1)
+    if not look(first): fail('The list did not open: ' + label)
+
+
 def launch(): sh('am start -W -n %s/.MainActivity' % PKG); time.sleep(3)
 def check(good, why):
     if not good: fail(str(why))
@@ -103,7 +117,7 @@ for _ in range(3):
 # own books, typed by touch
 wait('Start my own books'); tap('Start my own books'); tap('Clear and start', low=1.0); wait('Set up your books')
 b = wait('', kind='EditText')[0]; sh('input tap %d %d' % (b[2], b[3])); time.sleep(1); sh('input text Phone%sTest'); time.sleep(1); shot('typing'); time.sleep(1)
-tap('', kind='Spinner', low=.88); time.sleep(1); shot('states'); tap('Punjab', low=.97); wait('Start my books'); shot('chosen'); tap('Start my books', low=.88); wait('Phone Test'); wait('Set up in this order'); shot('own-books'); step('sets up a company by touch')
+open_list('State', 'Andhra|Jammu|Andaman'); shot('states'); tap('Punjab', low=.97); wait('Start my books'); shot('chosen'); tap('Start my books', low=.88); wait('Phone Test'); wait('Set up in this order'); shot('own-books'); step('sets up a company by touch')
 sh('input keyevent 3'); time.sleep(5); ls = sh('ls "/sdcard/Download/Pearl ERP One/"', ok=False); log(ls.strip()); check(re.search(r'Auto Phone Test .*\.json', ls), 'no daily copy'); step('leaving the app keeps a copy for the day in Downloads')
 sh('am force-stop ' + PKG); launch(); wait('Phone Test'); step('everything is still there after the app is closed')
 # a second copy on the same day must replace the first
